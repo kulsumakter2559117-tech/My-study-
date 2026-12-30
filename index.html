@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>স্টাডি টাইমার</title>
+<style>
+ body{margin:0;background:#111;color:#fff;font-family:sans-serif;text-align:center;padding-top:60px}
+ #t{font-size:72px;margin:30px 0}
+ #s{font-size:20px;color:#9cf}
+ #h{font-size:16px;color:#aaa;margin-top:30px;padding:0 20px}
+ button{font-size:20px;padding:14px 28px;border-radius:12px;border:0}
+</style>
+</head>
+<body>
+<div id="s">শুরু করতে বাটন চাপো</div>
+<div id="t">00:00</div>
+<button id="go">শোনা শুরু করো</button>
+<div id="h">বলো: ২০ মিনিট, বাংলা পড়ছি, ব্রেক, আবার শুরু, শেষ</div>
+<script>
+let ctx, secs=0, target=0, running=false, timer=null, tickOn=false;
+const $=id=>document.getElementById(id);
+function audio(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); }
+function beep(freq,dur,when=0,vol=0.3){
+ const o=ctx.createOscillator(),g=ctx.createGain();
+ o.frequency.value=freq;o.type='square';g.gain.value=vol;
+ o.connect(g);g.connect(ctx.destination);
+ o.start(ctx.currentTime+when);o.stop(ctx.currentTime+when+dur);
+}
+function tick(){ beep(tickOn?900:700,0.03,0,0.15); tickOn=!tickOn; }
+function alarm(){ for(let i=0;i<12;i++){ beep(1200,0.12,i*0.5); beep(1200,0.12,i*0.5+0.2);} }
+function show(){
+ const m=Math.floor(secs/60),s=secs%60;
+ $('t').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function loop(){
+ if(!running)return;
+ tick();
+ if(target>0){ secs--; if(secs<=0){secs=0;show();stop('সময় শেষ!');alarm();return;} }
+ else secs++;
+ show();
+}
+function start(){ if(timer)clearInterval(timer); running=true; timer=setInterval(loop,1000); $('s').textContent=target>0?'টাইমার চলছে':'পড়া চলছে'; }
+function pause(){ running=false; clearInterval(timer); $('s').textContent='ব্রেক'; }
+function stop(msg){ running=false; clearInterval(timer); $('s').textContent=msg||'বন্ধ'; }
+function toEn(str){ return str.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)); }
+const words={'পাঁচ':5,'দশ':10,'পনেরো':15,'বিশ':20,'ত্রিশ':30,'চল্লিশ':40,'পঞ্চাশ':50,'ষাট':60};
+function handle(text){
+ text=toEn(text.toLowerCase());
+ $('h').textContent='শুনলাম: '+text;
+ let m=text.match(/(\d+)\s*(মিনিট|minute|min)/);
+ if(!m){ for(const w in words){ if(text.includes(w)&&/মিনিট/.test(text)){ m=[0,words[w]]; break; } } }
+ if(m){ target=parseInt(m[1]); secs=target*60; show(); start(); return; }
+ if(/আবার|resume|continue/.test(text)){ start(); return; }
+ if(/ব্রেক|break|pause/.test(text)){ pause(); return; }
+ if(/শেষ|stop|বন্ধ/.test(text)){ stop(); return; }
+ if(/পড়ছি|পড়বো|শুরু|start/.test(text)){ target=0; secs=0; show(); start(); return; }
+}
+function listen(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){ alert('এই ব্রাউজারে ভয়েস চলবে না, ক্রোম ব্যবহার করো'); return; }
+ const r=new SR(); r.lang='bn-BD'; r.continuous=true; r.interimResults=false;
+ r.onresult=e=>{ handle(e.results[e.results.length-1][0].transcript); };
+ r.onend=()=>{ try{r.start();}catch(e){} };
+ r.start();
+}
+$('go').onclick=async()=>{
+ audio(); listen();
+ try{ await navigator.wakeLock.request('screen'); }catch(e){}
+ $('go').style.display='none'; $('s').textContent='শুনছি...';
+};
+</script>
+</body>
+</html>
