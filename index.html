@@ -16,12 +16,13 @@
 <div id="s">শুরু করতে বাটন চাপো</div>
 <div id="t">00:00</div>
 <button id="go">শোনা শুরু করো</button>
-<div id="h">বলো: ২০ মিনিট, বাংলা পড়ছি, ব্রেক, আবার শুরু, শেষ</div>
+<div id="h">বলো: ২০ মিনিট, বাংলা পড়ছি, ব্রেক, আবার শুরু, বন্ধ</div>
 <script>
 let ctx, secs=0, target=0, running=false, timer=null, tickOn=false;
 const $=id=>document.getElementById(id);
-function audio(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); }
+function audio(){ if(!ctx||ctx.state==='closed') ctx=new (window.AudioContext||window.webkitAudioContext)(); }
 function beep(freq,dur,when=0,vol=0.3){
+ audio();
  const o=ctx.createOscillator(),g=ctx.createGain();
  o.frequency.value=freq;o.type='square';g.gain.value=vol;
  o.connect(g);g.connect(ctx.destination);
@@ -29,6 +30,7 @@ function beep(freq,dur,when=0,vol=0.3){
 }
 function tick(){ beep(tickOn?900:700,0.03,0,0.15); tickOn=!tickOn; }
 function alarm(){ for(let i=0;i<12;i++){ beep(1200,0.12,i*0.5); beep(1200,0.12,i*0.5+0.2);} }
+function killSound(){ if(ctx){ try{ctx.close();}catch(e){} ctx=null; } }
 function show(){
  const m=Math.floor(secs/60),s=secs%60;
  $('t').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
@@ -36,24 +38,24 @@ function show(){
 function loop(){
  if(!running)return;
  tick();
- if(target>0){ secs--; if(secs<=0){secs=0;show();stop('সময় শেষ!');alarm();return;} }
+ if(target>0){ secs--; if(secs<=0){secs=0;show();running=false;clearInterval(timer);$('s').textContent='সময় শেষ!';alarm();return;} }
  else secs++;
  show();
 }
 function start(){ if(timer)clearInterval(timer); running=true; timer=setInterval(loop,1000); $('s').textContent=target>0?'টাইমার চলছে':'পড়া চলছে'; }
-function pause(){ running=false; clearInterval(timer); $('s').textContent='ব্রেক'; }
-function stop(msg){ running=false; clearInterval(timer); $('s').textContent=msg||'বন্ধ'; }
+function pause(){ running=false; clearInterval(timer); killSound(); $('s').textContent='ব্রেক'; }
+function stop(){ running=false; clearInterval(timer); killSound(); $('s').textContent='বন্ধ'; }
 function toEn(str){ return str.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)); }
 const words={'পাঁচ':5,'দশ':10,'পনেরো':15,'বিশ':20,'ত্রিশ':30,'চল্লিশ':40,'পঞ্চাশ':50,'ষাট':60};
 function handle(text){
  text=toEn(text.toLowerCase());
  $('h').textContent='শুনলাম: '+text;
+ if(/বন্ধ|শেষ|স্টপ|stop/.test(text)){ stop(); return; }
+ if(/ব্রেক|ব্রেইক|break|pause|বিরতি|থামো|থাম/.test(text)){ pause(); return; }
+ if(/আবার|রিজিউম|resume|continue/.test(text)){ start(); return; }
  let m=text.match(/(\d+)\s*(মিনিট|minute|min)/);
  if(!m){ for(const w in words){ if(text.includes(w)&&/মিনিট/.test(text)){ m=[0,words[w]]; break; } } }
  if(m){ target=parseInt(m[1]); secs=target*60; show(); start(); return; }
- if(/আবার|resume|continue/.test(text)){ start(); return; }
- if(/ব্রেক|break|pause/.test(text)){ pause(); return; }
- if(/শেষ|stop|বন্ধ/.test(text)){ stop(); return; }
  if(/পড়ছি|পড়বো|শুরু|start/.test(text)){ target=0; secs=0; show(); start(); return; }
 }
 function listen(){
